@@ -1,0 +1,45 @@
+#pragma once
+
+#include <juce_audio_processors/juce_audio_processors.h>
+#include "PluginProcessor.h"
+
+class SimpleSynthEditor : public juce::AudioProcessorEditor
+{
+public:
+    explicit SimpleSynthEditor (SimpleSynthProcessor&);
+
+    void paint (juce::Graphics&) override;
+    void resized() override;
+
+private:
+    using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
+    using ComboAttachment  = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
+
+    // One knob or dropdown bound to a parameter.
+    struct Control
+    {
+        juce::Label label;
+        std::unique_ptr<juce::Slider> slider;
+        std::unique_ptr<juce::ComboBox> combo;
+        std::unique_ptr<SliderAttachment> sliderAttachment;
+        std::unique_ptr<ComboAttachment> comboAttachment;
+    };
+
+    struct Section
+    {
+        juce::String title;
+        juce::Colour colour;
+        std::vector<Control*> controls;
+        juce::Rectangle<int> bounds;
+    };
+
+    void addSection (int row, const juce::String& title, juce::Colour colour,
+                     std::initializer_list<std::pair<const char*, const char*>> params);
+
+    SimpleSynthProcessor& synthProcessor;
+    juce::OwnedArray<Control> controls;
+    std::vector<Section> sections;
+    std::vector<std::vector<size_t>> rows;
+
+    JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SimpleSynthEditor)
+};
