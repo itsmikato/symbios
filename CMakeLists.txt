@@ -41,3 +41,10 @@ target_link_libraries(SimpleSynth
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags
         juce::juce_recommended_warning_flags)
+
+# Offline snapshot: the real editor rendered into a PNG (no host needed).
+juce_add_console_app(SymbiosSnapshot PRODUCT_NAME "SymbiosSnapshot")
+target_sources(SymbiosSnapshot PRIVATE Test/Snapshot.cpp Source/PluginProcessor.cpp Source/PluginEditor.cpp)
+target_compile_definitions(SymbiosSnapshot PRIVATE
+    JucePlugin_Name="Symbios" JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0 JUCE_STANDALONE_APPLICATION=1)
+target_link_libraries(SymbiosSnapshot PRIVATE juce::juce_audio_utils juce::juce_dsp juce::juce_recommended_config_flags)

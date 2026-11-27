@@ -2,14 +2,17 @@
 
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "PluginProcessor.h"
+#include "MikatoLook.h"
 
 class SimpleSynthEditor : public juce::AudioProcessorEditor
 {
 public:
     explicit SimpleSynthEditor (SimpleSynthProcessor&);
+    ~SimpleSynthEditor() override;
 
     void paint (juce::Graphics&) override;
     void resized() override;
+    void skipSplash() { splash.finish(); }   // for offline snapshots
 
 private:
     using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
@@ -37,9 +40,12 @@ private:
                      std::initializer_list<std::pair<const char*, const char*>> params);
 
     SimpleSynthProcessor& synthProcessor;
+    mikato::Look look;                  // the look shared with Pitch Coach
+    mikato::Splash splash { "Symbios", mikato::drawSymbiosMark };   // the name and the mark, while it opens
     juce::OwnedArray<Control> controls;
     std::vector<Section> sections;
     std::vector<std::vector<size_t>> rows;
+    int naturalWidth = 0;               // the widest row, its cells at their least width
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SimpleSynthEditor)
 };

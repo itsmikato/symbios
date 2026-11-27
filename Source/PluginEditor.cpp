@@ -2,13 +2,14 @@
 
 namespace
 {
-    constexpr int margin = 12, gap = 10, titleH = 44, headerH = 22, cellW = 72, cellH = 96, pad = 6;
+    constexpr int margin = 12, gap = 10, headerH = 28, cellW = 78, cellH = 96, pad = 8;
 }
 
 SimpleSynthEditor::SimpleSynthEditor (SimpleSynthProcessor& p)
     : AudioProcessorEditor (&p), synthProcessor (p)
 {
-    const juce::Colour red (0xffd9483b), orange (0xffe8a33d), teal (0xff3fa7a3), blue (0xff4a7fc1), purple (0xff9b6bc4);
+    using namespace mikato;      // orange, red, teal, blue, purple: one colour per part of the signal path
+    setLookAndFeel (&look);
 
     // Laid out in signal-flow order, like a Minimoog panel.
     addSection (0, "OSC 1", orange, { { "osc1Wave", "Wave" }, { "osc1Oct", "Octave" }, { "pulseWidth", "Pulse W" } });
@@ -41,7 +42,15 @@ SimpleSynthEditor::SimpleSynthEditor (SimpleSynthProcessor& p)
         width = juce::jmax (width, w);
     }
 
-    setSize (width, titleH + (int) rows.size() * (headerH + cellH + pad + gap) + margin - gap);
+    naturalWidth = width;
+    addAndMakeVisible (splash);      // above everything, until it has faded
+    setSize (width, margin * 2 + (int) rows.size() * (headerH + cellH + pad + gap) - gap);
+    sendLookAndFeelChange();     // the controls made above take the look's colours and type
+}
+
+SimpleSynthEditor::~SimpleSynthEditor()
+{
+    setLookAndFeel (nullptr);
 }
 
 void SimpleSynthEditor::addSection (int row, const juce::String& title, juce::Colour colour,
@@ -66,14 +75,23 @@ void SimpleSynthEditor::addSection (int row, const juce::String& title, juce::Co
             c->slider = std::make_unique<juce::Slider> (juce::Slider::RotaryHorizontalVerticalDrag, juce::Slider::TextBoxBelow);
             c->slider->setTextBoxStyle (juce::Slider::TextBoxBelow, false, cellW - 8, 18);
             c->slider->setColour (juce::Slider::rotarySliderFillColourId, colour);
-            c->slider->setColour (juce::Slider::thumbColourId, colour.brighter (0.4f));
             addAndMakeVisible (*c->slider);
             c->sliderAttachment = std::make_unique<SliderAttachment> (synthProcessor.apvts, paramId, *c->slider);
+
+            // the value under the knob in as few digits as say it: 0.25, 7.0, 700 (whole steps: no decimals)
+            auto* s = c->slider.get();
+            s->textFromValueFunction = [s] (double v)
+            {
+                const double a = std::abs (v);
+                return juce::String (v, s->getInterval() >= 1.0 || a >= 100.0 ? 0 : a >= 10.0 ? 1 : 2);
+            };
+            s->updateText();
         }
 
         c->label.setText (name, juce::dontSendNotification);
         c->label.setJustificationType (juce::Justification::centred);
-        c->label.setFont (juce::FontOptions (13.0f));
+        c->label.setFont (mikato::font (12.5f));
+        c->label.setColour (juce::Label::textColourId, mikato::text);
         addAndMakeVisible (c->label);
 
         section.controls.push_back (c);
@@ -88,59 +106,52 @@ void SimpleSynthEditor::addSection (int row, const juce::String& title, juce::Co
 
 void SimpleSynthEditor::paint (juce::Graphics& g)
 {
-    g.fillAll (juce::Colour (0xff17171a));
-
-    auto titleArea = getLocalBounds().removeFromTop (titleH).reduced (margin, 0);
-    g.setColour (juce::Colours::white);
-    g.setFont (juce::FontOptions (22.0f, juce::Font::bold));
-    g.drawText ("SYMBIOS", titleArea, juce::Justification::centredLeft);
-    g.setColour (juce::Colours::white.withAlpha (0.5f));
-    g.setFont (juce::FontOptions (13.0f));
-    g.drawText ("3 osc  /  ladder filter  /  mono + glide", titleArea, juce::Justification::centredRight);
+    g.fillAll (mikato::ground);
 
     for (auto& s : sections)
     {
-        g.setColour (juce::Colour (0xff24252b));
-        g.fillRoundedRectangle (s.bounds.toFloat(), 6.0f);
-
-        auto header = s.bounds.withHeight (headerH);
-        g.setColour (s.colour);
-        g.fillRoundedRectangle (header.toFloat(), 6.0f);
-        g.fillRect (header.withTrimmedTop (headerH / 2)); // square off the bottom corners
-
-        g.setColour (juce::Colour (0xff17171a));
-        g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
-        g.drawText (s.title, header.reduced (8, 0), juce::Justification::centredLeft);
+        mikato::drawPanel (g, s.bounds.toFloat());
+        mikato::drawPanelTitle (g, s.bounds.withHeight (headerH).reduced (pad + 4, 0).toFloat(), s.title, s.colour);
     }
 }
 
 void SimpleSynthEditor::resized()
 {
-    int y = titleH;
+    splash.setBounds (getLocalBounds());
+    int y = margin;
 
     for (auto& row : rows)
     {
-        int x = margin;
-
+        // every row runs from edge to edge: what a row has to spare is shared out among its knobs
+        int cells = 0;
         for (auto idx : row)
-        {
-            auto& s = sections[idx];
-            const int w = (int) s.controls.size() * cellW + pad * 2;
-            s.bounds = { x, y, w, headerH + cellH + pad };
+            cells += (int) sections[idx].controls.size();
+        const int fixed = margin * 2 + gap * ((int) row.size() - 1) + pad * 2 * (int) row.size();
+        const float cw = (float) (getWidth() - fixed) / (float) juce::jmax (1, cells);
 
-            auto cells = s.bounds.withTrimmedTop (headerH + 2).reduced (pad, 0);
+        float x = (float) margin;
+        for (size_t k = 0; k < row.size(); ++k)
+        {
+            auto& s = sections[row[k]];
+            const float w = (float) s.controls.size() * cw + (float) pad * 2.0f;
+            const int left = juce::roundToInt (x);
+            const int right = k + 1 == row.size() ? getWidth() - margin : juce::roundToInt (x + w);
+            s.bounds = { left, y, right - left, headerH + cellH + pad };
+
+            auto cells_ = s.bounds.withTrimmedTop (headerH).reduced (pad, 0).toFloat();
+            const float each = cells_.getWidth() / (float) s.controls.size();
             for (auto* c : s.controls)
             {
-                auto cell = cells.removeFromLeft (cellW);
+                auto cell = cells_.removeFromLeft (each).toNearestInt();
                 c->label.setBounds (cell.removeFromTop (18));
 
                 if (c->combo != nullptr)
-                    c->combo->setBounds (cell.withSizeKeepingCentre (cellW - 8, 24));
+                    c->combo->setBounds (cell.withSizeKeepingCentre (juce::jmin (cell.getWidth() - 6, 110), 26));
                 else
-                    c->slider->setBounds (cell.reduced (2, 0));
+                    c->slider->setBounds (cell.withSizeKeepingCentre (juce::jmin (cell.getWidth() - 4, cellW + 8), cell.getHeight()));
             }
 
-            x += w + gap;
+            x += w + (float) gap;
         }
 
         y += headerH + cellH + pad + gap;
