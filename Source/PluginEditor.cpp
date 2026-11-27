@@ -2,7 +2,7 @@
 
 namespace
 {
-    constexpr int margin = 12, gap = 10, headerH = 28, cellW = 78, cellH = 96, pad = 8;
+    constexpr int margin = 12, gap = 10, headerH = 28, cellW = 78, cellH = 96, pad = 8, scopeH = 156;
 }
 
 SimpleSynthEditor::SimpleSynthEditor (SimpleSynthProcessor& p)
@@ -43,8 +43,9 @@ SimpleSynthEditor::SimpleSynthEditor (SimpleSynthProcessor& p)
     }
 
     naturalWidth = width;
+    addAndMakeVisible (scope);
     addAndMakeVisible (splash);      // above everything, until it has faded
-    setSize (width, margin * 2 + (int) rows.size() * (headerH + cellH + pad + gap) - gap);
+    setSize (width, margin * 2 + (int) rows.size() * (headerH + cellH + pad + gap) - gap + scopeH + gap);
     sendLookAndFeelChange();     // the controls made above take the look's colours and type
 }
 
@@ -113,6 +114,21 @@ void SimpleSynthEditor::paint (juce::Graphics& g)
         mikato::drawPanel (g, s.bounds.toFloat());
         mikato::drawPanelTitle (g, s.bounds.withHeight (headerH).reduced (pad + 4, 0).toFloat(), s.title, s.colour);
     }
+
+    // the three oscillators together (OscScope draws the waves): which line is which, on the right
+    mikato::drawPanel (g, scopeBounds.toFloat());
+    auto head = scopeBounds.withHeight (headerH).reduced (pad + 4, 0).toFloat();
+    mikato::drawPanelTitle (g, head, "Together", mikato::orange);
+    g.setFont (mikato::font (12.0f));
+    const char* names[] = { "mix", "3", "2", "1" };
+    for (int i = 0; i < 4; ++i)
+    {
+        auto item = head.removeFromRight (i == 0 ? 44.0f : 30.0f);
+        g.setColour (i == 0 ? mikato::text : OscScope::colourOf (3 - i));
+        g.fillRoundedRectangle (item.getX(), item.getCentreY() - 1.5f, 10.0f, 3.0f, 1.5f);
+        g.setColour (mikato::dim);
+        g.drawText (names[i], item.withTrimmedLeft (14.0f), juce::Justification::centredLeft);
+    }
 }
 
 void SimpleSynthEditor::resized()
@@ -155,5 +171,12 @@ void SimpleSynthEditor::resized()
         }
 
         y += headerH + cellH + pad + gap;
+
+        if (&row == &rows.front())       // under the three oscillators: what they are together
+        {
+            scopeBounds = { margin, y, getWidth() - margin * 2, scopeH };
+            scope.setBounds (scopeBounds.withTrimmedTop (headerH - 4).reduced (pad + 4, 0).withTrimmedBottom (pad));
+            y += scopeH + gap;
+        }
     }
 }

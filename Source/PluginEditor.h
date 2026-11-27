@@ -3,6 +3,7 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 #include "PluginProcessor.h"
 #include "MikatoLook.h"
+#include "OscScope.h"
 
 class SimpleSynthEditor : public juce::AudioProcessorEditor
 {
@@ -13,6 +14,7 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     void skipSplash() { splash.finish(); }   // for offline snapshots
+    void freezeScope (double seconds) { scope.freezeAt (seconds); }
 
 private:
     using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
@@ -46,6 +48,8 @@ private:
     std::vector<Section> sections;
     std::vector<std::vector<size_t>> rows;
     int naturalWidth = 0;               // the widest row, its cells at their least width
+    OscScope scope { synthProcessor.apvts };   // the three oscillators together, under their panels
+    juce::Rectangle<int> scopeBounds;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SimpleSynthEditor)
 };
